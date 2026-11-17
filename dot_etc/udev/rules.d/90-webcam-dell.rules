@@ -1,0 +1,7 @@
+# Webcam intégrée de l'écran Dell (Integrated_Webcam_FHD, 0bda:58ba)
+# Réapplique les réglages à chaque branchement (boot, dock, rallumage écran).
+# Auto-WB doit être coupé AVANT de fixer la température, d'où deux RUN.
+ACTION=="add", SUBSYSTEM=="video4linux", KERNEL=="video*", ATTR{index}=="0", \
+  ATTRS{idVendor}=="0bda", ATTRS{idProduct}=="58ba", \
+  RUN+="/usr/bin/v4l2-ctl -d $devnode --set-ctrl=white_balance_automatic=0,power_line_frequency=1", \
+  RUN+="/usr/bin/v4l2-ctl -d $devnode --set-ctrl=white_balance_temperature=4000,brightness=5,contrast=10,hue=-220,saturation=60,sharpness=2,backlight_compensation=1,exposure_dynamic_framerate=1"
