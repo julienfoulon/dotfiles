@@ -1,0 +1,12 @@
+#!/bin/sh
+# Apply picture settings to the laptop camera's PipeWire node.
+# libcamera ignores Contrast in the tuning file, so it is set at runtime.
+NODE=libcamera_input.__SB_.PC00.LNK1
+CONTRAST=1.3
+for _ in $(seq 20); do
+    id=$(pw-dump | jq -r --arg n "$NODE" '.[] | select(.info.props["node.name"]? == $n) | .id')
+    [ -n "$id" ] && exec pw-cli set-param "$id" Props "{ contrast: $CONTRAST }"
+    sleep 0.5
+done
+echo "PipeWire node $NODE not found" >&2
+exit 1

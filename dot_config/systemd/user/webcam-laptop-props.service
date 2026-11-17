@@ -1,0 +1,11 @@
+[Unit]
+Description=Set laptop camera contrast on its PipeWire node
+After=wireplumber.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/webcam-laptop-props
+
+[Install]
+# Re-run every time WirePlumber (re)starts, since it recreates the node
+WantedBy=wireplumber.service

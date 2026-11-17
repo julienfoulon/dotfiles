@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: CC0-1.0
+# Laptop IPU6 camera (Latitude 7450): fixed white balance for a black-walled room
+# Variant C: fixed white balance R=1.4 G=0.9 B=1.65, saturation 1.4
+%YAML 1.1
+---
+version: 1
+algorithms:
+  - BlackLevel:
+  - Ccm:
+      ccms:
+        - ct: 6500
+          ccm: [  1.7926, -0.2113, -0.0752,
+                -0.1674,  1.0487, -0.0752,
+                -0.1674, -0.2113,  2.2348 ]
+  - Adjust:
+  - Agc:
+...

@@ -14,3 +14,9 @@ docker/
 .claude/skills/hyprland
 .local/share/agent-skills/hyprland
 {{ end }}
+
+# Laptop camera tweaks only apply to the work laptop's IPU6 camera
+{{ if ne .chezmoi.hostname .work_laptop_hostname }}
+.config/systemd/user/webcam-laptop-props.service
+.local/bin/webcam-laptop-props
+{{ end }}

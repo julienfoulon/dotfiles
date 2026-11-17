@@ -32,6 +32,8 @@ Template data variables: `work`, `home`, `laptop`, `osid`, `work_laptop_hostname
 
 Package lists live in `.chezmoidata/*.yaml` (`packages.yaml`, `laptop-packages.yaml`, `home-laptop-packages.yaml`, `gui-packages.yaml`). `run_onchange_install-package.sh.tmpl` installs them via `pacman`/`yay` on Arch and `apt`/`cargo` on Ubuntu. Laptop-only and home-only packages are gated by the corresponding data flags. Only laptops install GUI packages.
 
+Exception: hardware-specific packages for magneto's cameras (libcamera stack for the IPU6 sensor, v4l-utils, gstreamer plugins) are installed by `run_onchange_install-webcam.sh.tmpl`, next to the udev rule, libcamera tuning and PipeWire contrast service they support. That script only runs on `work_laptop_hostname`.
+
 ## Code Style
 
 - Lua (`dot_config/jvim/`): 2-space indentation, inline tables

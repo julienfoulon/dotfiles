@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+{{- if and (eq .chezmoi.hostname .work_laptop_hostname) (eq .chezmoi.osRelease.id "arch") }}
+# Rerun whenever a deployed file changes:
+# udev rule: {{ include "dot_etc/udev/rules.d/90-webcam-dell.rules" | sha256sum }}
+# libcamera tuning: {{ include "dot_etc/libcamera/ipa/simple/ov02e10.yaml" | sha256sum }}
+set -e
+# v4l-utils: udev rule (v4l2-ctl) | ffmpeg: `webcam` alias (ffplay)
+# libcamera*, pipewire-libcamera: laptop IPU6 camera (ov02e10) for PipeWire/browsers
+# gst-*: `webcam-laptop` alias and camera tests
+sudo pacman --needed --noconfirm -S v4l-utils ffmpeg \
+    libcamera libcamera-ipa libcamera-tools pipewire-libcamera \
+    gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire gst-plugin-libcamera
+src="{{ .chezmoi.sourceDir }}/dot_etc"
+# Dell monitor webcam: controls reapplied on every plug
+sudo install -m 644 "$src/udev/rules.d/90-webcam-dell.rules" /etc/udev/rules.d/90-webcam-dell.rules
+sudo udevadm control --reload
+sudo udevadm trigger --action=add --subsystem-match=video4linux
+# Laptop IPU6 camera: libcamera colour tuning + contrast via PipeWire
+sudo install -D -m 644 "$src/libcamera/ipa/simple/ov02e10.yaml" /etc/libcamera/ipa/simple/ov02e10.yaml
+systemctl --user daemon-reload
+systemctl --user enable webcam-laptop-props.service
+systemctl --user restart wireplumber
+{{- else }}
+echo "webcam setup: not the work laptop, skipped"
+{{- end }}
