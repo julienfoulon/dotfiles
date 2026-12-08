@@ -90,6 +90,15 @@ end
 hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("magic"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
+-- Dictation (hyprwhspr, external_bindings = true in ~/.config/hyprwhspr/config.json)
+-- Push-to-talk: hold to record, release to transcribe (recording_mode = "push_to_talk").
+-- Writes straight to the control FIFO to avoid the CLI's Python startup delay.
+local ptt = 'echo %s > "$XDG_RUNTIME_DIR/hyprwhspr/recording_control"'
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(ptt:format("start")),    { description = "Speech-to-text (fr)" })
+hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(ptt:format("release")),  { release = true })
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd(ptt:format("start:en")), { description = "Speech-to-text (en)" })
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd(ptt:format("release")),  { release = true })
+
 -- Mouse workspace scroll
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
 hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))

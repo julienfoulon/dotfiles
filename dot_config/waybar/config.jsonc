@@ -10,12 +10,13 @@
     "hyprland/language",
     "hyprland/window",
     "mpris",
-    "custom/media",
+    "custom/media"
   ],
   "modules-center": [
-    "hyprland/workspaces",
+    "hyprland/workspaces"
   ],
   "modules-right": [
+    "custom/hyprwhspr",
     "idle_inhibitor",
     "pulseaudio",
     "network",
@@ -40,7 +41,7 @@
       "class<firefox> title<.*github.*>": "", // Windows whose class is "firefox" and title contains "github". Note that "class" always comes first.
       "term": "", // Windows that contain "foot" in either class or title. For optimization reasons, it will only match against a title if at least one other window explicitly matches against a title.
       "vim": "󰨞",
-      "spotify": "󰓇",
+      "spotify": "󰓇"
     },
     "format-icons": {
       // "1": "",
@@ -54,7 +55,7 @@
     },
     "active-only": false,
     "all-outputs": false,
-    "persistent-only": false,
+    "persistent-only": false
   },
   "keyboard-state": {
     //"numlock": true,
@@ -68,7 +69,7 @@
   "hyprland/language": {
     "format": " {}",
     "format-fr": "🇫🇷",
-    "format-en": "🇺🇸",
+    "format-en": "🇺🇸"
 
 }, 
   "hyprland/window": {
@@ -96,7 +97,7 @@
     "status-icons": {
       "paused": "",
       "playing": ""
-    },
+    }
   },
   "idle_inhibitor": {
     "format": "{icon}",
@@ -117,7 +118,7 @@
     "interval": 1
   },
   "cpu": {
-    "format": "{usage}% ",
+    "format": "{usage}% "
     // "tooltip": false
   },
   "memory": {
@@ -178,6 +179,16 @@
     "return-type": "json",
     "tooltip": true,
     "on-click": "~/.config/waybar/power-profile.sh toggle"
+  },
+  "custom/hyprwhspr": {
+    "format": "{}",
+    "exec": "/usr/lib/hyprwhspr/config/hyprland/hyprwhspr-tray.sh status",
+    "interval": 1,
+    "return-type": "json",
+    "exec-on-event": true,
+    "on-click": "/usr/lib/hyprwhspr/config/hyprland/hyprwhspr-tray.sh record",
+    "on-click-right": "/usr/lib/hyprwhspr/config/hyprland/hyprwhspr-tray.sh restart",
+    "tooltip": true
   },
   "network": {
     // "interface": "wlp2*", // (Optional) To force the use of this interface

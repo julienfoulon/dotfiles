@@ -19,4 +19,17 @@ docker/
 {{ if ne .chezmoi.hostname .work_laptop_hostname }}
 .config/systemd/user/webcam-laptop-props.service
 .local/bin/webcam-laptop-props
+# hyprwhspr mic pin: the MPOW headset only exists on the work laptop; elsewhere
+# hyprwhspr follows PipeWire's default source
+.config/systemd/user/hyprwhspr.service.d/mic.conf
+.config/systemd/user/dictation-osd.service.d
+{{ end }}
+
+# hyprwhspr only runs on laptops (Hyprland); same hasKey guard as above
+{{ if not (and (hasKey .chezmoi.config.data "laptop") .chezmoi.config.data.laptop) }}
+.config/hyprwhspr
+.config/systemd/user/hyprwhspr.service.d
+.config/systemd/user/hyprwhspr.service.wants
+.config/systemd/user/dictation-osd.service
+.local/bin/dictation-osd
 {{ end }}

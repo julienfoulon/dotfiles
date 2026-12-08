@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+"""Dictation overlay for hyprwhspr, styled like the Hyprland windows.
+
+Reads hyprwhspr's public runtime files instead of hooking into its code:
+  $XDG_RUNTIME_DIR/hyprwhspr/visualizer_state  recording|paused|processing|success|error
+                                               (deleted when the overlay should go away)
+  $XDG_RUNTIME_DIR/hyprwhspr/audio_level       0.000-1.000, ~10 Hz while recording
+While recording, it also opens its own PipeWire capture (pw-record, PIPEWIRE_NODE
+or the default source) to draw a live spectrum; PipeWire shares the source, so
+hyprwhspr and other apps are unaffected. Falls back to audio_level if that fails.
+Run with mic_osd_enabled = false in hyprwhspr's config so only this one shows.
+Needs LD_PRELOAD=/usr/lib/libgtk4-layer-shell.so (see dictation-osd.service).
+"""
+
+import math
+import os
+import subprocess
+import time
+from collections import deque
+from pathlib import Path
+
+import numpy as np
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_foreign("cairo")
+import cairo  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
+
+RUNTIME = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "hyprwhspr"
+STATE_FILE = RUNTIME / "visualizer_state"
+LEVEL_FILE = RUNTIME / "audio_level"
+
+
+def rgb(hex_color, alpha=1.0):
+    h = hex_color.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)) + (alpha,)
+
+
+# Hyprland look_and_feel.lua: rounding 10, border_size 1,
+# active_border gradient 33ccff -> 00ff99 (alpha ee) at 45deg, shadow range 4 #1a1a1a
+ROUNDING = 10
+BORDER_FROM = rgb("#33ccff", 0xEE / 255)
+BORDER_TO = rgb("#00ff99", 0xEE / 255)
+SHADOW = rgb("#1a1a1a", 0xEE / 255)
+SHADOW_RANGE = 4
+
+# Catppuccin Macchiato (same palette as waybar)
+BASE = rgb("#24273a", 0.45)
+TEXT = rgb("#cad3f5")
+SUBTEXT = rgb("#a5adcb")
+SKY = rgb("#91d7e3")
+SAPPHIRE = rgb("#7dc4e4")
+LAVENDER = rgb("#b7bdf8")
+STATES = {
+    "recording": ("Enregistrement", rgb("#ed8796")),
+    "paused": ("En pause", rgb("#f5a97f")),
+    "processing": ("Transcription…", rgb("#eed49f")),
+    "success": ("Inséré", rgb("#a6da95")),
+    "error": ("Erreur", rgb("#ed8796")),
+}
+
+FONT = "FiraCode Nerd Font Propo"
+SCALE = 1                        # content zoom (text too); frame (border, rounding, shadow) stays 1:1
+WIDTH, HEIGHT = 640, 128         # the rounded box, before SCALE
+MARGIN = SHADOW_RANGE + 2        # room for the shadow around it, in real pixels
+BOTTOM_GAP = 48                  # distance from the bottom screen edge, real pixels
+SURFACE_W = WIDTH * SCALE + 2 * MARGIN
+SURFACE_H = HEIGHT * SCALE + 2 * MARGIN
+PAD = 18
+BARS = 56                        # level-history bars (fallback, paused)
+SPECTRUM_BANDS = 48              # spectrum bars, 90 Hz - 7 kHz log-spaced
+SAMPLE_EVERY = 0.05              # s between bars while recording
+FPS_MS, IDLE_MS = 16, 50         # redraw while visible / poll while hidden
+FADE_S = 0.15
+
+
+class Spectrum:
+    """Live log-frequency spectrum of the mic, captured only while recording."""
+
+    # pw-record hands out fixed 1024-frame blocks: at 48 kHz that is a fresh block
+    # every 21 ms (16 kHz meant one every 64 ms, visibly steppy at 60 fps)
+    RATE, N = 48000, 2048          # 43 ms FFT window, bins of 23.4 Hz
+    F_LO, F_HI = 90, 7000          # speech range
+    TILT_DB_OCT = 4.0              # mic noise and speech fall ~4-5 dB/octave: flatten
+    RANGE_DB = 36.0                # bar height spans this many dB under the peak
+    MIN_PEAK_DB = 4.0              # keeps silence (~-36 dB after tilt, measured) flat
+    PEAK_HOLD_S = 0.5              # caps stay put this long...
+    PEAK_GRAVITY = 2.5             # ...then fall, accelerating (heights/s^2)
+
+    def __init__(self, bands):
+        freqs = np.fft.rfftfreq(self.N, 1 / self.RATE)
+        edges = np.geomspace(self.F_LO, self.F_HI, bands + 1)
+        # Band averaging as one matrix product (bands x FFT bins) instead of a
+        # Python loop; narrow low bands share their nearest bin
+        self.band_matrix = np.zeros((bands, freqs.size), np.float32)
+        for i, (lo, hi) in enumerate(zip(edges[:-1], edges[1:])):
+            a = max(1, int(np.searchsorted(freqs, lo)))
+            b = max(a + 1, int(np.searchsorted(freqs, hi)))
+            self.band_matrix[i, a:b] = 1 / (b - a)
+        centers = np.sqrt(edges[:-1] * edges[1:])
+        self.tilt = self.TILT_DB_OCT * np.log2(centers / 500)
+        self.window = np.hanning(self.N).astype(np.float32)
+        self.target = np.zeros(bands)
+        np.fft.rfft(self.window)  # warm up numpy's FFT plan: no hitch on the first dictation
+        self.values = np.zeros(bands)
+        self.peaks = np.zeros(bands)       # peak-hold caps, 0-1
+        self.peak_hold = np.zeros(bands)   # seconds left before a cap starts falling
+        self.peak_vel = np.zeros(bands)    # fall speed, heights/s
+        self.proc = None
+
+    @property
+    def active(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def start(self):
+        if self.active:
+            return
+        cmd = ["pw-record", "--raw", "--rate", str(self.RATE), "--channels", "1",
+               "--format", "f32", "--latency", "20ms"]
+        if os.environ.get("PIPEWIRE_NODE"):
+            cmd += ["--target", os.environ["PIPEWIRE_NODE"]]
+        try:
+            self.proc = subprocess.Popen(cmd + ["-"], stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL)
+        except OSError:
+            self.proc = None
+            return
+        os.set_blocking(self.proc.stdout.fileno(), False)
+        self.buf = np.zeros(self.N, np.float32)
+        self.pending = b""
+        self.peak_db = self.MIN_PEAK_DB
+        self.since_fft = 0.0
+        self.target[:] = 0
+        self.values[:] = 0
+        self.peaks[:] = 0
+        self.peak_hold[:] = 0
+        self.peak_vel[:] = 0
+
+    def stop(self):
+        if self.proc is None:
+            return
+        self.proc.terminate()
+        try:
+            self.proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        self.proc.stdout.close()
+        self.proc = None
+
+    def update(self, dt):
+        """Pull new samples and refresh self.values (0-1 per band)."""
+        chunks = []
+        while True:
+            try:
+                data = os.read(self.proc.stdout.fileno(), 65536)
+            except BlockingIOError:
+                break
+            if not data:
+                break
+            chunks.append(data)
+        data = self.pending + b"".join(chunks)
+        cut = len(data) // 4 * 4
+        self.pending = data[cut:]
+        if cut:
+            # New block: recompute the spectrum (~47 times/s); frames in between
+            # only ease the bars toward the last target
+            fresh = np.frombuffer(data[:cut], np.float32)
+            self.buf = np.concatenate((self.buf, fresh))[-self.N:]
+            mag = np.abs(np.fft.rfft(self.buf * self.window))
+            db = 20 * np.log10(self.band_matrix @ mag + 1e-9) + self.tilt
+            # Adaptive gain: jump up to a louder voice, relax by ~10 dB/s
+            self.peak_db = max(db.max(), self.peak_db - 10 * self.since_fft, self.MIN_PEAK_DB)
+            self.target = np.clip((db - (self.peak_db - self.RANGE_DB)) / self.RANGE_DB, 0, 1)
+            self.since_fft = 0.0
+        self.since_fft += dt
+        target = self.target
+        # Fast attack, slower release, frame-rate independent
+        k = np.where(target > self.values, 1 - math.exp(-dt * 40), 1 - math.exp(-dt * 10))
+        self.values += (target - self.values) * k
+
+        # Peak hold: each cap sticks at the highest point, then falls with gravity
+        rising = self.values >= self.peaks
+        self.peaks = np.where(rising, self.values, self.peaks)
+        self.peak_hold = np.where(rising, self.PEAK_HOLD_S, self.peak_hold - dt)
+        self.peak_vel = np.where(rising | (self.peak_hold > 0), 0.0,
+                                 self.peak_vel + self.PEAK_GRAVITY * dt)
+        self.peaks = np.maximum(self.values, self.peaks - self.peak_vel * dt)
+
+
+def rounded_rect(cr, x, y, w, h, r):
+    cr.new_sub_path()
+    cr.arc(x + w - r, y + r, r, -math.pi / 2, 0)
+    cr.arc(x + w - r, y + h - r, r, 0, math.pi / 2)
+    cr.arc(x + r, y + h - r, r, math.pi / 2, math.pi)
+    cr.arc(x + r, y + r, r, math.pi, 3 * math.pi / 2)
+    cr.close_path()
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return None
+
+
+class Overlay(Gtk.Window):
+    def __init__(self):
+        super().__init__()
+        LayerShell.init_for_window(self)
+        LayerShell.set_namespace(self, "dictation-osd")
+        LayerShell.set_layer(self, LayerShell.Layer.OVERLAY)
+        LayerShell.set_anchor(self, LayerShell.Edge.BOTTOM, True)
+        LayerShell.set_margin(self, LayerShell.Edge.BOTTOM, BOTTOM_GAP - MARGIN)
+        LayerShell.set_keyboard_mode(self, LayerShell.KeyboardMode.NONE)
+        self.set_default_size(SURFACE_W, SURFACE_H)
+        self.add_css_class("dictation-osd")
+
+        area = Gtk.DrawingArea()
+        area.set_content_width(SURFACE_W)
+        area.set_content_height(SURFACE_H)
+        area.set_draw_func(self.draw)
+        self.area = area
+        self.set_child(area)
+        # Click-through: an empty input region lets the pointer reach what is below
+        self.connect("map", lambda w: w.get_surface().set_input_region(cairo.Region()))
+
+        self.state = None          # last state read from hyprwhspr
+        self.shown_state = None    # state being drawn (kept during the fade-out)
+        self.opacity = 0.0
+        self.level = 0.0
+        self.bars = deque([0.0] * BARS, maxlen=BARS)
+        self.last_sample = 0.0
+        self.rec_start = None
+        self.rec_elapsed = 0.0
+        self.spectrum = Spectrum(SPECTRUM_BANDS)
+        self.last_tick = time.monotonic()
+        self.interval = None
+        self.schedule(IDLE_MS)
+
+    def schedule(self, ms):
+        if ms != self.interval:
+            self.interval = ms
+            GLib.timeout_add(ms, self.tick, ms)
+
+    def tick(self, ms):
+        if ms != self.interval:
+            return False  # superseded by a timer with another interval
+        now = time.monotonic()
+        dt, self.last_tick = now - self.last_tick, now
+        state = read(STATE_FILE)
+        if state not in STATES:
+            state = None
+
+        if state != self.state:
+            if state == "recording" and self.state != "paused":
+                self.rec_start, self.rec_elapsed = now, 0.0
+                self.bars.extend([0.0] * BARS)
+            self.state = state
+            # Capture only while recording: no mic stream otherwise
+            if state == "recording":
+                self.spectrum.start()
+            else:
+                self.spectrum.stop()
+        if state:
+            self.shown_state = state
+            if not self.get_visible():
+                self.present()
+
+        if state == "recording" and self.rec_start is not None:
+            self.rec_elapsed = now - self.rec_start
+            try:
+                target = float(read(LEVEL_FILE) or 0)
+            except ValueError:
+                target = 0.0
+            # Level arrives at ~10 Hz: ease toward it so bars move smoothly
+            self.level += (min(1.0, target) ** 0.6 - self.level) * min(1.0, dt * 18)
+            if now - self.last_sample >= SAMPLE_EVERY:
+                self.bars.append(self.level)
+                self.last_sample = now
+            if self.spectrum.active:
+                self.spectrum.update(dt)
+
+        step = dt / FADE_S
+        self.opacity = min(1.0, self.opacity + step) if state else max(0.0, self.opacity - step)
+        if self.get_visible():
+            if not state and self.opacity == 0.0:
+                self.set_visible(False)
+                self.shown_state = None
+            else:
+                self.area.queue_draw()
+        self.schedule(FPS_MS if self.get_visible() else IDLE_MS)
+        return True
+
+    def draw(self, _area, cr, _w, _h):
+        if not self.shown_state:
+            return
+        if self.opacity >= 1.0:
+            self.paint(cr)  # common case: no offscreen group needed
+            return
+        # Fading: render offscreen, then blend the whole overlay at once
+        cr.push_group()
+        self.paint(cr)
+        cr.pop_group_to_source()
+        cr.paint_with_alpha(self.opacity)
+
+    def paint(self, cr):
+        label, color = STATES[self.shown_state]
+        t = time.monotonic()
+        # Frame in real pixels, so border/rounding/shadow match Hyprland windows
+        # whatever SCALE is
+        bw, bh = WIDTH * SCALE, HEIGHT * SCALE
+        x, y = MARGIN, MARGIN
+
+        # Shadow: a few widening, fading rings like Hyprland's range/render_power
+        for i in range(SHADOW_RANGE, 0, -1):
+            a = SHADOW[3] * ((SHADOW_RANGE + 1 - i) / (SHADOW_RANGE + 1)) ** 3 * 0.6
+            cr.set_source_rgba(*SHADOW[:3], a)
+            rounded_rect(cr, x - i, y - i, bw + 2 * i, bh + 2 * i, ROUNDING + i)
+            cr.fill()
+
+        rounded_rect(cr, x, y, bw, bh, ROUNDING)
+        cr.set_source_rgba(*BASE)
+        cr.fill()
+        # 1px border, inset by half a pixel so it lands on whole pixels
+        rounded_rect(cr, x + 0.5, y + 0.5, bw - 1, bh - 1, ROUNDING - 0.5)
+        grad = cairo.LinearGradient(x, y, x + bw, y + bh)  # 45deg
+        grad.add_color_stop_rgba(0, *BORDER_FROM)
+        grad.add_color_stop_rgba(1, *BORDER_TO)
+        cr.set_source(grad)
+        cr.set_line_width(1)
+        cr.stroke()
+
+        # Content is laid out at 1x and scaled up
+        cr.translate(MARGIN, MARGIN)
+        cr.scale(SCALE, SCALE)
+        x, y = 0, 0
+
+        # Header: state dot + label, timer on the right
+        cy = y + 18
+        dot_alpha = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(t * 5)) if self.shown_state == "recording" else 1.0
+        cr.set_source_rgba(*color[:3], 0.25 * dot_alpha)
+        cr.arc(x + PAD + 5, cy, 8, 0, 2 * math.pi)
+        cr.fill()
+        cr.set_source_rgba(*color[:3], dot_alpha)
+        cr.arc(x + PAD + 5, cy, 5, 0, 2 * math.pi)
+        cr.fill()
+
+        cr.select_font_face(FONT, cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_NORMAL)
+        cr.set_font_size(13)
+        ext = cr.text_extents(label)
+        cr.set_source_rgba(*TEXT)
+        cr.move_to(x + PAD + 18, cy - ext.y_bearing - ext.height / 2)
+        cr.show_text(label)
+
+        secs = int(self.rec_elapsed)
+        timer = f"{secs // 60}:{secs % 60:02d}"
+        ext = cr.text_extents(timer)
+        cr.set_source_rgba(*SUBTEXT)
+        cr.move_to(x + WIDTH - PAD - ext.x_advance, cy - ext.y_bearing - ext.height / 2)
+        cr.show_text(timer)
+
+        # Waveform: mirrored bars around a center line
+        top, bottom = y + 32, y + HEIGHT - 10
+        mid, half = (top + bottom) / 2, (bottom - top) / 2
+        span = WIDTH - 2 * PAD
+        if self.shown_state == "recording" and self.spectrum.active:
+            # Spectrum: bars rise from the bottom, low frequencies on the left
+            step = span / SPECTRUM_BANDS
+            bar_w = step * 0.62
+            fill = cairo.LinearGradient(x + PAD, 0, x + PAD + span, 0)
+            fill.add_color_stop_rgba(0, *SKY)
+            fill.add_color_stop_rgba(1, *SAPPHIRE)
+            cr.set_source(fill)
+            height = bottom - top
+            r = bar_w / 2
+            x0 = x + PAD + step / 2
+            # Tall bars: one stroked line with round caps (2 calls instead of
+            # 4 arcs each); short ones: plain stubs, all filled in one go
+            stubs = []
+            cr.set_line_width(bar_w)
+            cr.set_line_cap(cairo.LINE_CAP_ROUND)
+            for i, v in enumerate(self.spectrum.values.tolist()):
+                bh = v * height
+                cx = x0 + i * step
+                if bh > bar_w:
+                    cr.move_to(cx, bottom - r)
+                    cr.line_to(cx, bottom - bh + r)
+                else:
+                    stubs.append((cx - r, bottom - max(2.0, bh), bar_w, max(2.0, bh)))
+            cr.stroke()
+            for stub in stubs:
+                cr.rectangle(*stub)
+            cr.fill()
+            # Peak caps: thin lavender ticks hovering just above the bars
+            cr.set_source_rgba(*LAVENDER[:3], 0.9)
+            for i, p in enumerate(self.spectrum.peaks.tolist()):
+                if p >= 0.04:  # no cap on silent bands
+                    cr.rectangle(x0 + i * step - r, bottom - max(2.0, p * height) - 4, bar_w, 2)
+            cr.fill()
+            return
+        step = span / BARS
+        bar_w = max(1.5, step * 0.6)
+        if self.shown_state == "recording":
+            heights = list(self.bars)
+            fill = cairo.LinearGradient(x + PAD, 0, x + PAD + span, 0)
+            fill.add_color_stop_rgba(0, *SKY)
+            fill.add_color_stop_rgba(1, *SAPPHIRE)
+        else:
+            if self.shown_state == "processing":  # travelling shimmer while transcribing
+                heights = [0.15 + 0.3 * (0.5 + 0.5 * math.sin(t * 6 - i * 0.35)) for i in range(BARS)]
+            elif self.shown_state == "paused":
+                heights = [h * 0.6 for h in self.bars]
+            else:
+                heights = [0.12] * BARS
+            fill = cairo.SolidPattern(*color[:3], 0.85)
+        cr.set_source(fill)
+        for i, h in enumerate(heights):
+            bh = max(1.0, h * half)
+            bx = x + PAD + i * step + (step - bar_w) / 2
+            rounded_rect(cr, bx, mid - bh, bar_w, 2 * bh, min(bar_w / 2, bh))
+        cr.fill()
+
+
+def main():
+    css = Gtk.CssProvider()
+    css.load_from_string("window.dictation-osd { background: transparent; box-shadow: none; }")
+    Gtk.StyleContext.add_provider_for_display(
+        Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
+    overlay = Overlay()  # starts hidden; tick() presents it when hyprwhspr records
+    GLib.MainLoop().run()
+    del overlay
+
+
+if __name__ == "__main__":
+    main()

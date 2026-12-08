@@ -369,3 +369,37 @@ window#waybar {
 #custom-power {
   color: @red;
 }
+
+/* hyprwhspr dictation (replaces /usr/lib/hyprwhspr/config/waybar/hyprwhspr-style.css,
+   whose hard-coded colors ignore the theme) */
+#custom-hyprwhspr {
+  /* glyph is narrow in the Propo font at the bar's 12px; past 14px its
+     capsule rises above the neighbouring icons */
+  font-size: 14px;
+  /* the capsule makes the glyph look top-heavy: nudge it down 1px */
+  padding: 2px 8px 0 6px;
+  /* underline via inset shadow: a border would shift the icon up */
+  transition: color 150ms ease-in-out, box-shadow 150ms ease-in-out;
+}
+
+#custom-hyprwhspr.ready {
+  color: @sky;
+}
+
+#custom-hyprwhspr.ready:hover {
+  color: darker(@sky);
+}
+
+#custom-hyprwhspr.recording {
+  color: @red;
+  box-shadow: inset 0 -2px @red;
+}
+
+#custom-hyprwhspr.stopped {
+  color: @overlay1;
+}
+
+#custom-hyprwhspr.error {
+  color: @peach;
+  box-shadow: inset 0 -2px @peach;
+}

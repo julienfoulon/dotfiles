@@ -72,6 +72,11 @@ guipackages:
         # Git version supports Hyprland's Lua-based IPC dispatchers
         - waybar-git
         - wlogout
+        # push-to-talk dictation (SUPER+D fr / SUPER+SHIFT+D en)
+        - hyprwhspr
+        # hyprwhspr optdep: on-screen overlay (recording / transcribing / inserted)
+        # instead of plain notifications
+        - gtk4-layer-shell
 
     ubuntu:
       cargo:
