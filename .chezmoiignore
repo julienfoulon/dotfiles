@@ -33,4 +33,5 @@ docker/
 .config/systemd/user/dictation-osd.service
 .config/systemd/user/dictation-osd.service.d
 .local/bin/dictation-osd
+.local/bin/dictation-refocus
 {{ end }}

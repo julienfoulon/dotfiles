@@ -94,9 +94,30 @@ hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:mag
 -- Push-to-talk: hold to record, release to transcribe (recording_mode = "push_to_talk").
 -- Writes straight to the control FIFO to avoid the CLI's Python startup delay.
 local ptt = 'echo %s > "$XDG_RUNTIME_DIR/hyprwhspr/recording_control"'
-hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(ptt:format("start")),    { description = "Speech-to-text (fr)" })
+-- Remember the window dictation started in: hyprwhspr's post_transcription_hook
+-- (~/.local/bin/dictation-refocus) focuses it back before pasting
+local runtime = (os.getenv("XDG_RUNTIME_DIR") or "") .. "/hyprwhspr/"
+local function dictate(cmd)
+    return function()
+        -- A stray second press event often comes with the key release; while a
+        -- recording runs (recording_status exists) keep the window noted at start
+        local busy = io.open(runtime .. "recording_status", "r")
+        if busy then
+            busy:close()
+        else
+            local w = hl.get_active_window()
+            local f = io.open(runtime .. "dictation_target", "w")
+            if f then
+                f:write(w and w.address or "")
+                f:close()
+            end
+        end
+        hl.exec_cmd(ptt:format(cmd))
+    end
+end
+hl.bind(mainMod .. " + D",         dictate("start"),                        { description = "Speech-to-text (fr)" })
 hl.bind(mainMod .. " + D",         hl.dsp.exec_cmd(ptt:format("release")),  { release = true })
-hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd(ptt:format("start:en")), { description = "Speech-to-text (en)" })
+hl.bind(mainMod .. " + SHIFT + D", dictate("start:en"),                     { description = "Speech-to-text (en)" })
 hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd(ptt:format("release")),  { release = true })
 
 -- Mouse workspace scroll

@@ -27,5 +27,6 @@
     "oh",
     "donc"
   ],
-  "mic_osd_enabled": false
+  "mic_osd_enabled": false,
+  "post_transcription_hook": "~/.local/bin/dictation-refocus"
 }

@@ -1,0 +1,29 @@
+#!/bin/sh
+# hyprwhspr post_transcription_hook: focus the window dictation started in
+# (written by the SUPER+D bind in keybinds.lua) so the paste lands there even
+# if focus moved during transcription. Prints nothing: the text is kept as is.
+# If that window is gone, focus is left alone and the paste goes to the current one.
+# One line per run in $XDG_RUNTIME_DIR/hyprwhspr/dictation-refocus.log (tmpfs).
+
+cat >/dev/null  # transcription on stdin, unused
+
+dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/hyprwhspr"
+log() { echo "$(date +%T.%3N) $*" >> "$dir/dictation-refocus.log"; }
+
+target_file="$dir/dictation_target"
+if [ ! -r "$target_file" ]; then log "no target file"; exit 0; fi
+target=$(cat "$target_file")
+rm -f "$target_file"
+if [ -z "$target" ]; then log "empty target"; exit 0; fi
+
+active=$(hyprctl activewindow -j | jq -r '.address // empty')
+if [ "$active" = "$target" ]; then log "already on $target"; exit 0; fi
+
+# Only refocus a window that still exists
+if ! hyprctl clients -j | jq -e --arg a "$target" 'any(.[]; .address == $a)' >/dev/null; then
+  log "target $target gone, staying on $active"; exit 0
+fi
+
+hyprctl eval "hl.dispatch(hl.dsp.focus({ window = 'address:$target' }))" >/dev/null
+sleep 0.1  # let the focus settle before hyprwhspr sends the paste keystroke
+log "refocused $active -> $target, now $(hyprctl activewindow -j | jq -r '.address // empty')"
