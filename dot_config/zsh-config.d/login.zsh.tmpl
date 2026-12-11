@@ -3,9 +3,10 @@ if [[ -o login ]]; then
     # Color comes from .chezmoidata/banner.yaml (templated at apply time). figlet
     # is installed via .chezmoidata/packages.yaml; the '3d' font (xero, no redist
     # license) is fetched to ~/.local/share/figlet by run_onchange_install-figlet-
-    # fonts.sh. ".lab" is appended on lab hosts (non-laptops). Falls back to the
-    # default figlet font, then to plain text, if the font/binary is missing.
-    banner_name="{{ .chezmoi.hostname }}{{ if not .laptop }}.lab{{ end }}"
+    # fonts.sh. ".lab" is appended on lab hosts (non-laptops), except hosts listed
+    # in bannerNoLabSuffix (long names would pass figlet's 80-column wrap). Falls
+    # back to the default figlet font, then to plain text, if font/binary is missing.
+    banner_name="{{ .chezmoi.hostname }}{{ if and (not .laptop) (not (has .chezmoi.hostname .bannerNoLabSuffix)) }}.lab{{ end }}"
     banner_color="{{ index .bannerColors .chezmoi.hostname | default "white" }}"
     banner_font="${XDG_DATA_HOME:-$HOME/.local/share}/figlet/3d.flf"
     if (( $+commands[figlet] )); then

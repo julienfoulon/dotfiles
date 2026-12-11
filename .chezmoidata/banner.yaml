@@ -9,3 +9,8 @@ bannerColors:
   noble: red
   zod: green
   nest: cyan
+  resolute: 208
+# Lab hosts whose banner omits the ".lab" suffix: in the 3d font the full name
+# would exceed figlet's 80-column width and wrap.
+bannerNoLabSuffix:
+  - resolute
