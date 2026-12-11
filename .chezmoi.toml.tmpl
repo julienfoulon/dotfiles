@@ -5,6 +5,7 @@
 {{- $laptop := false -}}{{/* true if this host machine */}}
 {{- $workLaptopHostname := "magneto" -}}{{/* system hostname of the work laptop; single source of truth (LIN-JUFO is an inventory-only name, lives in the ws1-hub unit) */}}
 {{- $homeLaptopHostname := "moriarty" -}}{{/* system hostname of the personal laptop; single source of truth */}}
+{{- $workDevHostnames := list "jammy" "noble" "resolute" "nest" -}}{{/* nspawn dev envs on the work laptop: work, not laptop */}}
 
 {{- $osID := .chezmoi.os -}}
 {{- if (and (eq .chezmoi.os "linux") (hasKey .chezmoi.osRelease "id")) -}}
@@ -22,6 +23,10 @@
 {{- $laptop = true -}}
 {{- end -}}
 
+{{- end -}}
+
+{{- if has .chezmoi.hostname $workDevHostnames -}}
+{{- $work = true -}}
 {{- end -}}
 
 {{- if eq .chezmoi.hostname $homeLaptopHostname -}}

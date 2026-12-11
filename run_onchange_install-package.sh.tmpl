@@ -32,6 +32,15 @@ yay --needed -S {{ range .laptoppackages.linux.arch.yay }} {{ . | quote }}{{- en
 {{- end }}
 {{- end }}
 
+{{ if .chezmoi.config.data.work -}}
+{{- if .workpackages.linux.arch.pacman }}
+sudo pacman --needed -S{{ range .workpackages.linux.arch.pacman }} {{ . | quote }}{{- end }}
+{{- end }}
+{{- if .workpackages.linux.arch.yay }}
+yay --needed -S {{ range .workpackages.linux.arch.yay }} {{ . | quote }}{{- end }}
+{{- end }}
+{{- end }}
+
 {{ if and .chezmoi.config.data.home .chezmoi.config.data.laptop -}}
 {{- if .homelaptoppackages.linux.arch.pacman }}
 sudo pacman --needed -S{{ range .homelaptoppackages.linux.arch.pacman }} {{ . | quote }}{{- end }}
@@ -154,6 +163,10 @@ fi
 
 {{- if .chezmoi.config.data.laptop }}
 sudo apt-get install -y{{ range .laptoppackages.linux.ubuntu.apt }} {{ . | quote }}{{- end }}
+{{- end }}
+
+{{- if .chezmoi.config.data.work }}
+sudo apt-get install -y{{ range .workpackages.linux.ubuntu.apt }} {{ . | quote }}{{- end }}
 {{- end }}
 
 {{- if and .chezmoi.config.data.home .chezmoi.config.data.laptop }}

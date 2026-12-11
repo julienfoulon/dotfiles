@@ -1,0 +1,13 @@
+# Packages for work hosts only (data flag `work`: the work laptop and its
+# nspawn dev envs, see $workDevHostnames in .chezmoi.toml.tmpl).
+workpackages:
+  linux:
+    arch:
+      pacman:
+        - git-delta         # git pager (core.pager = delta in ~/.config/git/config)
+      yay:
+        - git-review        # push changes to Gerrit (AUR only)
+    ubuntu:
+      apt:
+        - git-delta
+        - git-review
