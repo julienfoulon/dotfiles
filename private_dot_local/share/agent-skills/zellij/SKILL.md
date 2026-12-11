@@ -158,10 +158,10 @@ then `write-chars -p <id> exit` + `write -p <id> 13`. Tabs: `close-tab-by-id <TA
 
 ## Known environments
 
-- **noble** (0.46): dev session `vb-dev`, layout `~/.config/zellij/layouts/vb-dev.kdl` —
+- **resolute** (0.46, main dev env since 2026-11-23; noble is the stopped fallback): dev session `vb-dev`, layout `~/.config/zellij/layouts/vb-dev.kdl` —
   tabs `claude` (dispatcher session), `core`, `api`, `proxy` (repos under
   `~/gerrit/`), `run` (lazydocker + shell); tab bar is the `zellaude.wasm` plugin. Launched via
-  `vb-dev` on magneto (`~/.local/bin/vb-dev` = `ssh -t noble.lab ~/tool/vb-dev`; bare
-  `ssh noble vb-dev` fails, `~/tool` isn't in the ssh PATH); if `zellij list-sessions` doesn't show it,
+  `vb-dev` on magneto (`~/.local/bin/vb-dev` = `ssh -t resolute.lab ~/tool/vb-dev`; bare
+  `ssh resolute.lab vb-dev` fails, `~/tool` isn't in the ssh PATH); if `zellij list-sessions` doesn't show it,
   it isn't running — don't recreate it yourself, its launcher (`~/tool/vb-dev`)
   does more than attach.
