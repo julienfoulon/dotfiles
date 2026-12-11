@@ -5,6 +5,8 @@ frame_color = "#89b4fa"
 separator_color= frame
 highlight = "#89b4fa"
 corner_radius = 10
+# show notifications on the output last interacted with (default: monitor 0 = left screen)
+follow = mouse
 
 [urgency_low]
 background = "#1e1e2e"
