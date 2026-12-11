@@ -7,7 +7,8 @@ set -e
 # v4l-utils: udev rule (v4l2-ctl) | ffmpeg: `webcam` alias (ffplay)
 # libcamera*, pipewire-libcamera: laptop IPU6 camera (ov02e10) for PipeWire/browsers
 # gst-*: `webcam-laptop` alias and camera tests
-sudo pacman --needed --noconfirm -S v4l-utils ffmpeg \
+# cameractrls: GUI/CLI for live V4L2 controls (Dell webcam WB/hue tuning)
+sudo pacman --needed --noconfirm -S v4l-utils ffmpeg cameractrls \
     libcamera libcamera-ipa libcamera-tools pipewire-libcamera \
     gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire gst-plugin-libcamera
 src="{{ .chezmoi.sourceDir }}/dot_etc"
