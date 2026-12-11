@@ -28,5 +28,10 @@
     "donc"
   ],
   "mic_osd_enabled": false,
-  "post_transcription_hook": "~/.local/bin/dictation-refocus"
+  "post_transcription_hook": "~/.local/bin/dictation-refocus",
+  "applications": {
+    "dev.zellij.Zellij": {
+      "auto_paste": "ctrl+shift+v"
+    }
+  }
 }
