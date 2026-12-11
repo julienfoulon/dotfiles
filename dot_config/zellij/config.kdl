@@ -112,6 +112,7 @@ keybinds clear-defaults=true {
         bind "k" { FocusHostSession; SwitchToMode "normal"; }
         bind "j" { FocusGuestSession; SwitchToMode "normal"; }
         bind "f" { ToggleHostFullscreen; SwitchToMode "normal"; }
+        bind "q" { Quit; }
         bind "a" {
             LaunchOrFocusPlugin "zellij:about" {
                 floating true
@@ -155,7 +156,7 @@ keybinds clear-defaults=true {
         bind "Alt i" { MoveTab "left"; }
         bind "Alt n" { NewPane; }
         bind "Alt o" { MoveTab "right"; }
-        bind "Ctrl q" { Quit; }
+        bind "Ctrl q" { Detach; }
     }
     shared_except "locked" "move" {
         bind "Ctrl h" { SwitchToMode "move"; }
