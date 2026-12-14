@@ -1,0 +1,21 @@
+[".local/share/chezmoi/assets/sddm/laiton-sddm"]
+type = "git-repo"
+url = "https://github.com/julienfoulon/laiton-sddm.git"
+refreshPeriod = "168h"
+
+# zellij-tb: zellij fork (github.com/julienfoulon/zellij), static musl build.
+# Always the newest release, pre-releases included: gitHubLatestReleaseAssetURL
+# uses /releases/latest, which skips pre-releases, hence gitHubReleases + index 0.
+# The URL changes with each release, so chezmoi re-downloads on its own.
+{{- if and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") }}
+{{-   $release := index (gitHubReleases "julienfoulon/zellij") 0 }}
+{{-   range $release.Assets }}
+{{-     if eq (toString .Name) "zellij-x86_64-unknown-linux-musl.tar.gz" }}
+[".local/bin/zellij-tb"]
+type = "archive-file"
+url = {{ toString .BrowserDownloadURL | quote }}
+path = "zellij"
+executable = true
+{{-     end }}
+{{-   end }}
+{{- end }}
