@@ -27,7 +27,6 @@ packages:
         - openssh           # include ssh-agent and ssh-add
         - neovim            # better vi
         - tree-sitter-cli   # parser installer for nvim-treesitter
-        - zellij            # multiplexer
         - age               # encryption
         - ripgrep           # better grep
         - figlet            # login banner art
@@ -65,7 +64,6 @@ packages:
       cargo:
         - eza
         - zoxide
-        - zellij
         - ripgrep
         - cargo-update
         - jj-cli            # jj VCS

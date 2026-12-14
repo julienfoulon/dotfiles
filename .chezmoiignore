@@ -35,3 +35,10 @@ docker/
 .local/bin/dictation-osd
 .local/bin/dictation-refocus
 {{ end }}
+
+# zellij launcher + icon (the fork replaces the pacman package that shipped them);
+# GUI only, same laptop gate as above
+{{ if not (and (hasKey .chezmoi.config.data "laptop") .chezmoi.config.data.laptop) }}
+.local/share/applications/zellij.desktop
+.local/share/icons/hicolor/scalable/apps/dev.zellij.Zellij.svg
+{{ end }}
