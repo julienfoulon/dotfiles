@@ -21,6 +21,17 @@ zinit light zsh-users/zsh-syntax-highlighting
 # autocompletions plugin
 zinit light zsh-users/zsh-completions
 
+# zellij completion: the fork binary (chezmoi external) ships none, so generate
+# it, and regenerate whenever the binary is newer (a new release was installed)
+if (( $+commands[zellij] )); then
+  _zcomp_dir="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/completions"
+  if [[ ! -s $_zcomp_dir/_zellij || $commands[zellij] -nt $_zcomp_dir/_zellij ]]; then
+    mkdir -p $_zcomp_dir && zellij setup --generate-completion zsh >| $_zcomp_dir/_zellij 2>/dev/null
+  fi
+  fpath=($_zcomp_dir $fpath)
+  unset _zcomp_dir
+fi
+
 # init completion after fpath updates, before fzf-tab
 autoload -Uz compinit && compinit
 
