@@ -7,8 +7,7 @@ refreshPeriod = "168h"
 # zellij, as a static musl build. Always the newest release, pre-releases included:
 # gitHubLatestReleaseAssetURL uses /releases/latest, which skips pre-releases,
 # hence gitHubReleases + index 0. The URL changes with each release, so chezmoi
-# re-downloads on its own. Only magneto and resolute: zod keeps its packaged
-# zellij for the daily-notes web server.
+# re-downloads on its own. Only the work laptop and resolute.
 {{- if and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") (has .chezmoi.hostname (list .work_laptop_hostname "resolute")) }}
 {{-   $release := index (gitHubReleases "julienfoulon/zellij") 0 }}
 {{-   range $release.Assets }}
