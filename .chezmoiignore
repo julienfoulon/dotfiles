@@ -36,9 +36,14 @@ docker/
 .local/bin/dictation-refocus
 {{ end }}
 
-# zellij launcher + icon (the fork replaces the pacman package that shipped them);
+# zellij launcher + icon (the fork replaces the pacman package that shipped them)
+# and the weekly upstream-release check (desktop notification);
 # GUI only, same laptop gate as above
 {{ if not (and (hasKey .chezmoi.config.data "laptop") .chezmoi.config.data.laptop) }}
 .local/share/applications/zellij.desktop
 .local/share/icons/hicolor/scalable/apps/dev.zellij.Zellij.svg
+.config/systemd/user/zellij-upstream-check.service
+.config/systemd/user/zellij-upstream-check.timer
+.config/systemd/user/timers.target.wants/zellij-upstream-check.timer
+.local/bin/zellij-upstream-check
 {{ end }}

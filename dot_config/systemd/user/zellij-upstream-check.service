@@ -1,0 +1,8 @@
+[Unit]
+Description=Check for a new upstream zellij release (fork rebase reminder)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/zellij-upstream-check

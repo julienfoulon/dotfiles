@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# zellij-upstream-check — notify when zellij-org/zellij tags a release newer than
+# the one my fork (julienfoulon/zellij) is based on, so the jfo commits get
+# rebased onto it. Run weekly by zellij-upstream-check.timer.
+#
+# Base version = installed `zellij --version` minus the fork suffix
+# (0.46.1-jfo.1 -> 0.46.1). Each new tag is notified once (state file).
+set -euo pipefail
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/zellij-upstream-check"
+state_file="$state_dir/notified"
+mkdir -p "$state_dir"
+
+zellij_bin="${ZELLIJ_BIN:-$HOME/.local/bin/zellij}"
+installed=$("$zellij_bin" --version | awk '{print $2}')
+base=${installed%%-*}
+
+# Newest stable tag: vX.Y.Z only, no pre-release suffix.
+latest=$(curl -fsS --retry 3 --max-time 30 \
+    -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/zellij-org/zellij/tags?per_page=30" |
+    jq -r '.[].name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' |
+    sort -V | tail -n1)
+
+if [ -z "$latest" ]; then
+    echo "zellij-upstream-check: no upstream tag found" >&2
+    exit 1
+fi
+
+newest=$(printf '%s\n%s\n' "$base" "$latest" | sort -V | tail -n1)
+if [ "$latest" = "$base" ] || [ "$newest" = "$base" ]; then
+    echo "zellij upstream: v$latest, fork based on v$base: up to date"
+    exit 0
+fi
+
+if grep -qxF "$latest" "$state_file" 2>/dev/null; then
+    echo "zellij upstream: v$latest already notified"
+    exit 0
+fi
+
+msg="zellij v$latest is out (fork based on v$base). Rebase jfo/0.46 in ~/src/zellij on resolute, then release v$latest-jfo.1."
+echo "$msg"
+notify-send --app-name=zellij --icon=dev.zellij.Zellij \
+    "zellij v$latest upstream" "$msg" || true
+echo "$latest" >> "$state_file"
