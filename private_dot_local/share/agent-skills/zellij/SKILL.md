@@ -10,7 +10,10 @@ creation takes `--no-focus`, so you never need to touch the user's focus.
 Configuration is covered in [config.md](config.md) — read it before editing
 `config.kdl`, a layout, or keybindings.
 
-**Versions:** magneto and noble both run 0.46 (check `zellij --version`).
+**Versions:** magneto and resolute run the user's **fork**, `0.46.1-jfo.N`
+(github.com/julienfoulon/zellij: 0.46.1 + kitty-graphics fixes). chezmoi installs its newest
+release as `~/.local/bin/zellij`, see [config.md](config.md). noble (stopped fallback) keeps
+the official 0.46.1. Check with `zellij --version`. If zellij misbehaves, suspect the fork first.
 Items marked *(0.46)* fail on older versions with "unrecognized subcommand".
 
 ## Orient first
@@ -129,14 +132,14 @@ zellij prompt notify "Build finished" --timeout 5s   # non-blocking, exits 0 at 
 ## Nested sessions (zellij over ssh)
 
 A zellij started inside a pane (eg. `ssh -t host zellij attach x`) announces
-itself to the outer one (0.45+, works over ssh, eg. magneto ↔ noble).
+itself to the outer one (0.45+, works over ssh, eg. magneto ↔ resolute).
 Outer `list-panes -j` shows it as `nested_session_name`; logs show
 `nested session handshake` on both sides. `nested_session_handling`
 (`ask`|`fullscreen`|`descend`|`never`) decides what focusing the pane does.
 
 While descended, **all keys go to the guest**: `FocusHostSession` (ascend) must
 be bound in the **guest's** config. Configs frozen with `clear-defaults=true`
-lack the default `Ctrl o` + `]` / `[` / `f`; on magneto and noble they are
+lack the default `Ctrl o` + `]` / `[` / `f`; on magneto and resolute they are
 bound to `Ctrl o` + `k` (ascend) / `j` (descend) / `f` (host fullscreen).
 Clicking the session breadcrumb in the tab bar also ascends.
 
@@ -158,7 +161,7 @@ then `write-chars -p <id> exit` + `write -p <id> 13`. Tabs: `close-tab-by-id <TA
 
 ## Known environments
 
-- **resolute** (0.46, main dev env since 2026-11-23; noble is the stopped fallback): dev session `vb-dev`, layout `~/.config/zellij/layouts/vb-dev.kdl` —
+- **resolute** (fork 0.46.1-jfo.N, main dev env since 2026-11-23; noble is the stopped fallback): dev session `vb-dev`, layout `~/.config/zellij/layouts/vb-dev.kdl` —
   tabs `claude` (dispatcher session), `core`, `api`, `proxy` (repos under
   `~/gerrit/`), `run` (lazydocker + shell); tab bar is the `zellaude.wasm` plugin. Launched via
   `vb-dev` on magneto (`~/.local/bin/vb-dev` = `ssh -t resolute.lab ~/tool/vb-dev`; bare
