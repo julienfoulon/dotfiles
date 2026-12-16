@@ -9,7 +9,7 @@ refreshPeriod = "168h"
 # hence gitHubReleases + index 0. The URL changes with each release, so chezmoi
 # re-downloads on its own. Only magneto and resolute: zod keeps its packaged
 # zellij for the daily-notes web server.
-{{- if and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") (has .chezmoi.hostname (list "magneto" "resolute")) }}
+{{- if and (eq .chezmoi.os "linux") (eq .chezmoi.arch "amd64") (has .chezmoi.hostname (list .work_laptop_hostname "resolute")) }}
 {{-   $release := index (gitHubReleases "julienfoulon/zellij") 0 }}
 {{-   range $release.Assets }}
 {{-     if eq (toString .Name) "zellij-x86_64-unknown-linux-musl.tar.gz" }}
